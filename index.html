@@ -38,14 +38,18 @@ input[type=text],textarea{width:100%;font:16px system-ui;color:#fff;background:#
 #grip{position:absolute;top:0;bottom:0;right:-14px;width:28px;touch-action:none;cursor:ew-resize;display:grid;place-items:center}#grip:after{content:'';width:5px;height:56px;border-radius:3px;background:#8a93a1;box-shadow:0 0 0 2px #1b212b}#files.right #grip{right:auto;left:-14px}
 .empty{padding:40px 24px;text-align:center;color:#c9d0da;font-size:15px;direction:rtl}#ghost{position:absolute;left:0;top:0;pointer-events:none;border:2px dashed #2f7bff;border-radius:6px;opacity:.9}
 .bare #files{display:none}
+#live3 canvas{position:absolute;left:0;top:0;pointer-events:none}.kn.rot{width:28px;height:28px;color:#2f7bff;display:grid;place-items:center}.kn.rot svg{width:17px;height:17px}#selbar{max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}.wh canvas{background:#fff}
+#anim{left:calc(12px + var(--fl,0px));bottom:84px;width:252px;flex-direction:column;gap:7px;padding:10px;max-height:calc(100% - 180px);overflow-y:auto;touch-action:pan-y}#anim.r{left:auto;right:calc(12px + var(--fr,0px))}#anim>*{flex:none}
+#anim .ctl{display:flex;flex-wrap:wrap;gap:6px}#anim .go{background:#2f7bff}#anim label{display:flex;align-items:center;gap:8px;font-size:13px;color:#c9d0da;width:100%}#anim label input{flex:1;min-width:0}.vals{display:grid;grid-template-columns:1fr 1fr;gap:5px}.vals div{background:#2a323e;border-radius:9px;padding:5px 9px;font-size:12px;color:#aeb6c2}.vals b{display:block;color:#fff;font-size:15px;direction:ltr;text-align:start;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sol{background:#fff;border-radius:9px;padding:9px 11px}.sol p{color:#1b1d22;font-size:14px;line-height:1.75}.sol p[dir=ltr]{font-family:Georgia,'Times New Roman',serif;text-align:left}.num{display:grid;gap:4px;font-size:12px;color:#aeb6c2;align-content:end}.num input{direction:ltr;text-align:center;padding:9px 4px}
 #toast,#warn{position:absolute;left:50%;transform:translateX(-50%);background:#1b212bee;border-radius:12px;padding:10px 16px;max-width:90vw;text-align:center;pointer-events:none}#toast{bottom:84px}#warn{top:82px;background:#8a4b00ee;font-size:13px}
 #fail{position:absolute;inset:0;background:#fff;color:#111;padding:60px 40px;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
 #show{display:none;position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;width:46px;height:46px;border-radius:50%;background:#1b212b99}.bare .panel{display:none}.bare #show{display:grid;place-items:center}
 @media(max-width:620px){#dock input{width:80px}.b{min-width:42px}}
 @media(max-height:660px){#rail .b{min-height:40px}#rail svg{width:20px;height:20px}}
 </style></head><body>
-<canvas id="ink"></canvas><canvas id="ruler" hidden></canvas><div id="deg" hidden></div><div id="over"></div><div id="sel" hidden></div><div id="ring" hidden></div>
-<div id="top" class="panel"></div><div id="rail" class="panel"></div><div id="dock" class="panel"></div><div id="selbar" class="panel" hidden></div>
+<canvas id="ink"></canvas><div id="live3"></div><canvas id="ruler" hidden></canvas><div id="deg" hidden></div><div id="over"></div><div id="sel" hidden></div><div id="ring" hidden></div>
+<div id="top" class="panel"></div><div id="rail" class="panel"></div><div id="dock" class="panel"></div><div id="selbar" class="panel" hidden></div><div id="anim" class="panel" hidden></div>
 <button id="show" aria-label="إظهار الأدوات"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 20v-5h5M9 9 4 4M15 15l5 5"/></svg></button>
 <div id="files" hidden></div><canvas id="ghost" hidden></canvas><div id="shade" hidden></div><div id="warn" hidden></div><div id="toast" hidden></div><div id="fail" hidden></div>
 <script type="text/plain" id="pdfw">/**
@@ -291,22 +295,22 @@ const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r: (a.r + b.r) 
 // خط مكتمل غير قابل للتغيير: التراجع يتشارك نفس الخطوط
 class Stroke {
   constructor(o) {
-    this.id = o.id || newID(); this.pts = o.pts; this.pen = o.pen; this.smooth = o.smooth !== false; this.arc0 = o.arc0 || 0; this.cs = !!o.cs; this.ce = !!o.ce;
+    this.id = o.id || newID(); this.pts = o.pts; this.pen = o.pen; this.smooth = o.smooth !== false; this.arc0 = o.arc0 || 0; this.cs = !!o.cs; this.ce = !!o.ce; this.mv = o.mv || null;
     const b = this.box = new Box(), r = maxR(o.pen) + (o.pen.arrowStart || o.pen.arrowEnd ? arrowLen(o.pen) : 0) + 2; for (const p of o.pts) b.add(p.x, p.y, r);
   }
   get seg() { return this._s || (this._s = Builder.build(this.pts, this.pen, this.smooth, this.arc0, this.cs, this.ce)); }
   get passes() { return this._p || (this._p = passesFor(this.pen)); }
   get isLine() { return !this.smooth && this.pts.length === 2; }
-  copy(o) { return new Stroke({ pts: this.pts, pen: this.pen, smooth: this.smooth, arc0: this.arc0, cs: this.cs, ce: this.ce, ...o }); }
+  copy(o) { return new Stroke({ pts: this.pts, pen: this.pen, smooth: this.smooth, arc0: this.arc0, cs: this.cs, ce: this.ce, mv: this.mv, ...o }); }
   moved(dx, dy) { return this.copy({ pts: this.pts.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })) }); }
   scaled(k, cx, cy) { return this.copy({ pts: this.pts.map(p => ({ ...p, x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k })), pen: { ...this.pen, width: this.pen.width * k } }); }
 }
 // صورة على السبورة (مقصوصة من ملف): تتصرف كعنصر عادي في التحديد والتراجع والترتيب
 const NOSEG = new SegBuf(1);
 class Pic {
-  constructor(o) { this.id = o.id || newID(); this.img = o.img; this.x = o.x; this.y = o.y; this.w = o.w; this.h = o.h; this.tint = o.tint || null; this.pen = PEN0; this.box = new Box(o.x, o.y, o.x + o.w, o.y + o.h); this.pts = [[0, 0], [1, 0], [0, 1], [1, 1], [.5, .5]].map(k => ({ x: o.x + o.w * k[0], y: o.y + o.h * k[1] })); }
+  constructor(o) { this.id = o.id || newID(); this.img = o.img; this.x = o.x; this.y = o.y; this.w = o.w; this.h = o.h; this.tint = o.tint || null; this.d3 = o.d3 || null; this.mv = o.mv || null; this.pen = PEN0; this.box = new Box(o.x, o.y, o.x + o.w, o.y + o.h); this.pts = [[0, 0], [1, 0], [0, 1], [1, 1], [.5, .5]].map(k => ({ x: o.x + o.w * k[0], y: o.y + o.h * k[1] })); }
   get isPic() { return true; } get seg() { return NOSEG; } get isLine() { return false; }
-  copy(o) { return new Pic({ img: this.img, x: this.x, y: this.y, w: this.w, h: this.h, tint: this.tint, ...o }); }
+  copy(o) { return new Pic({ img: this.img, x: this.x, y: this.y, w: this.w, h: this.h, tint: this.tint, d3: this.d3, mv: this.mv, ...o }); }
   moved(dx, dy) { return this.copy({ x: this.x + dx, y: this.y + dy }); }
   scaled(k, cx, cy) { return this.copy({ x: cx + (this.x - cx) * k, y: cy + (this.y - cy) * k, w: this.w * k, h: this.h * k }); }
 }
@@ -635,6 +639,7 @@ class Renderer {
     const B = this.P.blit, o = this.cacheVp, z = s.vp.s / o.s; gl.useProgram(B.p); gl.bindVertexArray(this.vao0); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.cache.tex);
     gl.uniform4f(B.u.uMap, (s.vp.x - o.x * z) * s.dpr, (s.vp.y - o.y * z) * s.dpr, z, 0); this.rect(B, f, [0, 0, w, h]);
     if (s.floating.length) { f.dx = s.shift.x; f.dy = s.shift.y; this.strokes(f, s.floating, this.visible(f), dark); f.dx = f.dy = 0; }
+    for (const g of s.groups || []) { f.dx = g.dx; f.dy = g.dy; this.strokes(f, [g.s], this.visible(f), dark); } f.dx = f.dy = 0;
     const all = new SegBuf(256), items = [];
     for (const l of s.live) { if (!l.seg.n) continue; const r = this.px(f, l.box), g = [{ buf: this.liveBuf, start: all.n, count: l.seg.n }]; all.append(l.seg); for (const p of l.passes) items.push({ ranges: g, pass: p, r, mul: l.mul && !dark }); }
     if (items.length) { gl.bindBuffer(gl.ARRAY_BUFFER, this.liveBuf); gl.bufferData(gl.ARRAY_BUFFER, all.view(), gl.STREAM_DRAW); this.compose(f, items); }
@@ -792,6 +797,161 @@ async function openPdf(data) {
   return pdfjsLib.getDocument(o).promise;
 }
 </script><script>'use strict';
+// مجسمات ثلاثية الأبعاد وحركة: كل مجسم عنصر عادي على السبورة (تحديد، تراجع، حفظ) تُرسم صورته من أبعاده.
+const SOLIDS = { cube: ['مكعب', 'Cube'], box: ['متوازي سطوح', 'Cuboid'], cyl: ['أسطوانة', 'Cylinder'], cone: ['مخروط', 'Cone'], sph: ['كرة', 'Sphere'], pyr: ['هرم رباعي', 'Pyramid'], pri: ['موشور ثلاثي', 'Prism'] };
+const D30 = { k: 'cube', a: 2, b: 2, h: 2, inv: false, yaw: .55, pitch: .38, color: hex(0x2F7BFF), clear: true, labels: true, spin: false, water: false, w0: 0, qi: 0, qo: 0, unit: 'm', time: 's' };
+function solidOf(o) {   // يقبل بيانات من ملف مستورد، فيتحقق من كل قيمة
+  const d = { ...D30 }, n = (k, lo, hi) => { const v = Number(o[k]); if (o[k] != null && Number.isFinite(v)) d[k] = clamp(v, lo, hi); }; if (Object.hasOwn(SOLIDS, o.k)) d.k = o.k;
+  for (const k of ['a', 'b', 'h']) n(k, .01, 1e5); n('yaw', -1e4, 1e4); n('pitch', .06, 1.45); n('qi', 0, 1e9); n('qo', 0, 1e9); for (const k of ['inv', 'clear', 'labels', 'spin', 'water']) if (k in o) d[k] = !!o[k];
+  if (['m', 'cm'].includes(o.unit)) d.unit = o.unit; if (['s', 'min', 'h'].includes(o.time)) d.time = o.time; if (Array.isArray(o.color) && o.color.length >= 3 && o.color.every(Number.isFinite)) d.color = o.color.slice(0, 4).map(v => clamp(v, 0, 1));
+  if (d.k === 'cube') d.b = d.h = d.a; if (d.k === 'sph') { d.b = d.a; d.h = 2 * d.a; } if (d.k !== 'cone' && d.k !== 'pyr') d.inv = false; n('w0', 0, 1e6); d.w0 = Math.min(d.w0, d.h); return d;
+}
+const cleanMv = m => { if (!m || !Array.isArray(m.p) || m.p.length < 4 || m.p.length > 1200 || m.p.length % 2 || !m.p.every(Number.isFinite)) return null; return { p: m.p, sp: clamp(+m.sp || 160, 5, 5000), loop: [0, 1, 2].includes(m.loop) ? m.loop : 2 }; };
+
+// ───── الحساب: المساحة والحجم عند العمق z ─────
+const baseA = d => d.k === 'cyl' || d.k === 'cone' ? PI * d.a * d.a : d.k === 'pyr' ? d.a * d.a : d.k === 'pri' ? Math.sqrt(3) / 4 * d.a * d.a : d.a * d.b;
+const taper = d => d.k === 'cone' || d.k === 'pyr';
+const areaAt = (d, z) => d.k === 'sph' ? PI * (2 * d.a * z - z * z) : taper(d) ? baseA(d) * (d.inv ? z / d.h : 1 - z / d.h) ** 2 : baseA(d);
+const volAt = (d, z) => d.k === 'sph' ? PI * z * z * (3 * d.a - z) / 3 : taper(d) ? baseA(d) * d.h / 3 * (d.inv ? (z / d.h) ** 3 : 1 - (1 - z / d.h) ** 3) : baseA(d) * z;
+const depthAt = (d, v) => { let a = 0, b = d.h; if (v <= 0) return 0; if (v >= volAt(d, b)) return b; for (let i = 0; i < 48; i++) { const m = (a + b) / 2; volAt(d, m) < v ? a = m : b = m; } return (a + b) / 2; };
+const flowOf = d => d.qi - d.qo;
+/** الزمن حتى يفرغ أو يمتلئ */
+const spanOf = d => { const q = flowOf(d), v = volAt(d, d.w0); return !d.water || !q ? 0 : q < 0 ? v / -q : (volAt(d, d.h) - v) / q; };
+const nf = v => { if (!Number.isFinite(v)) return '—'; const a = Math.abs(v); return a < 1e-9 ? '0' : a >= 1e6 || a < 1e-3 ? v.toExponential(2) : String(+v.toPrecision(a >= 1000 ? 6 : 4)).replace('-', '−'); };
+/** كسر اعتيادي إن كان أوضح من العشري: 1/9 بدل 0.1111 */
+const frac = (v, all) => { if (all ? Number.isInteger(+v.toPrecision(9)) : +v.toPrecision(3) === +v.toPrecision(9)) return nf(v); for (let q = 2; q <= 400; q++) { const p = Math.round(v * q); if (p && Math.abs(v * q - p) < 1e-7 * q) return nf(p) + '/' + q; } return nf(v); };
+const times = (c, s) => Math.abs(c - 1) < 1e-9 ? s : frac(c).includes('/') ? `(${frac(c)}) ${s}` : `${frac(c)} ${s}`;
+
+// ───── الرسم ─────
+function drawSolid(g, size, d, st) {
+  const w = st && st.w != null ? st.w : d.w0, yaw = d.yaw + (st ? st.yaw : 0), t = st ? st.t : 0, run = st && st.run, cp = Math.cos(d.pitch), sp = Math.sin(d.pitch), cy = Math.cos(yaw), sy = Math.sin(yaw), round = d.k === 'cyl' || d.k === 'cone' || d.k === 'sph';
+  const N = round ? 64 : d.k === 'pri' ? 3 : 4, rad = round ? d.a : d.k === 'pri' ? d.a / Math.sqrt(3) : Math.hypot(d.a, d.k === 'pyr' ? d.a : d.b) / 2, B = [];
+  for (let i = 0; i < N; i++) { if (round || d.k === 'pri') { const u = i / N * 2 * PI; B.push([rad * Math.cos(u), rad * Math.sin(u)]); } else { const hx = d.a / 2, hy = (d.k === 'pyr' ? d.a : d.b) / 2; B.push([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]][i]); } }
+  const k = size * .34 / Math.hypot(rad, d.h / 2), O = size / 2, prof = z => d.k === 'sph' ? Math.sqrt(Math.max(0, 1 - ((z - d.a) / d.a) ** 2)) : taper(d) ? (d.inv ? z / d.h : 1 - z / d.h) : 1;
+  const P = (x, y, z) => [O + (x * cy - y * sy) * k, O - (z - d.h / 2) * cp * k + (x * sy + y * cy) * sp * k], ring = z => { const s = prof(z); return B.map(b => P(b[0] * s, b[1] * s, z)); };
+  const area = q => { let a = 0; for (let i = 0, j = q.length - 1; i < q.length; j = i++) a += q[j][0] * q[i][1] - q[i][0] * q[j][1]; return a; }, poly = q => { g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); }, seg = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+  const C = d.color.map(v => Math.round(v * 255)), col = (f, a = 1) => `rgba(${C.slice(0, 3).map(v => Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f)).join()},${a})`, clear = d.clear || d.water, lw = Math.max(size / 260, 1);
+  const levels = (lo, hi) => { const m = d.k === 'sph' ? 24 : 1; return Array.from({ length: m + 1 }, (_, i) => ring(lo + (hi - lo) * i / m)); };
+  // الجانب المواجه للناظر
+  const front = (L, i) => { const j = (i + 1) % N; let a = 0; for (let m = 1; m < L.length; m++) a += area([L[m - 1][i], L[m - 1][j], L[m][j], L[m][i]]); return a > 1e-9; };
+  const body = (L, fill) => { g.beginPath(); for (let m = 1; m < L.length; m++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, q = [L[m - 1][i], L[m - 1][j], L[m][j], L[m][i]]; if (area(q) > 0) { q.forEach((p, n) => n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); } } g.fillStyle = fill; g.fill(); };
+  g.clearRect(0, 0, size, size); g.lineJoin = g.lineCap = 'round'; g.direction = 'ltr'; const L = levels(0, d.h), bot = L[0], top = L[L.length - 1], SR = d.a * k;
+  if (!clear) {   // معبأ: تظليل بحسب اتجاه الوجه
+    if (d.k === 'sph') { const q = g.createRadialGradient(O - SR * .35, O - SR * .4, SR * .05, O, O, SR); q.addColorStop(0, col(1.75)); q.addColorStop(.5, col(1.05)); q.addColorStop(1, col(.55)); g.fillStyle = q; g.beginPath(); g.arc(O, O, SR, 0, 7); g.fill(); }
+    else { for (let i = 0; i < N; i++) if (front(L, i)) { const j = (i + 1) % N, nx = (B[i][0] + B[j][0]) * cy - (B[i][1] + B[j][1]) * sy, r = Math.hypot(B[i][0] + B[j][0], B[i][1] + B[j][1]); poly([bot[i], bot[j], top[j], top[i]]); g.fillStyle = g.strokeStyle = col(.98 - .38 * nx / r); g.lineWidth = 1; g.fill(); if (round) g.stroke(); } poly(top); g.fillStyle = col(1.45); g.fill(); }
+  } else if (d.k === 'sph') { const q = g.createRadialGradient(O - SR * .35, O - SR * .4, SR * .05, O, O, SR); q.addColorStop(0, col(1.8, .1)); q.addColorStop(1, col(1, .22)); g.fillStyle = q; g.beginPath(); g.arc(O, O, SR, 0, 7); g.fill(); }
+  else { body(L, col(1, .1)); poly(top); g.fillStyle = col(1.3, .1); g.fill(); }
+  const low = d.k === 'sph' ? P(0, 0, 0) : [P(0, 0, 0)[0], P(0, 0, 0)[1]], q0 = d.qo > 0 && w > 1e-6 * d.h && run, drops = (x, y0, y1, on) => { if (!on) return; g.strokeStyle = 'rgba(30,144,255,.85)'; g.lineWidth = lw * 2.6; g.setLineDash([size * .03, size * .018]); g.lineDashOffset = -st.clock * size * .45; seg([x, y0], [x, y1]); g.setLineDash([]); };
+  if (d.water && w > d.h * 1e-4) {
+    const W = levels(0, w), s = W[W.length - 1]; poly(W[0]); g.fillStyle = 'rgba(20,110,230,.28)'; if (d.k !== 'sph') g.fill(); body(W, 'rgba(24,120,240,.5)');
+    poly(s); g.fillStyle = 'rgba(120,195,255,.72)'; g.fill(); g.strokeStyle = 'rgba(20,100,220,.9)'; g.lineWidth = lw; g.stroke();
+    if (run) { const u = (st.clock * .5) % 1; for (const e of [u, (u + .5) % 1]) { const f = prof(w) * (.15 + .75 * e); poly(B.map(b => P(b[0] * f, b[1] * f, w))); g.strokeStyle = `rgba(255,255,255,${.6 * (1 - e)})`; g.stroke(); } }
+  }
+  const y0 = Math.max(...bot.map(p => p[1])); if (d.water) { drops(O, P(0, 0, d.h)[1] - size * .13, P(0, 0, w)[1], d.qi > 0 && run); drops(low[0], low[1], Math.min(Math.max(y0, low[1]) + size * .12, size), q0); }
+  g.strokeStyle = col(clear ? 1 : .5); g.lineWidth = lw * 1.3; const dash = [size * .016, size * .016];
+  const line = (a, b, hid) => { if (hid && !clear) return; g.setLineDash(hid ? dash : []); g.globalAlpha = hid ? .55 : 1; seg(a, b); g.globalAlpha = 1; g.setLineDash([]); };
+  const loop = (q, hid) => { for (const h of [true, false]) { if (h && !clear) continue; g.setLineDash(h ? dash : []); g.globalAlpha = h ? .55 : 1; g.beginPath(); for (let i = 0; i < N; i++) if (hid(i) === h) { const j = (i + 1) % N; g.moveTo(q[i][0], q[i][1]); g.lineTo(q[j][0], q[j][1]); } g.stroke(); } g.setLineDash([]); g.globalAlpha = 1; };
+  if (d.k === 'sph') { g.beginPath(); g.arc(O, O, SR, 0, 7); g.stroke(); loop(ring(d.a), i => (B[i][0] * sy + B[i][1] * cy) < 0); }
+  else { const F = B.map((_, i) => front(L, i)); if (!taper(d) || d.inv) loop(top, () => false); if (!taper(d) || !d.inv) loop(bot, i => !F[i]); for (let i = 0; i < N; i++) { const p = F[(i + N - 1) % N], q = F[i]; if (round ? p !== q : true) line(bot[i], top[i], !p && !q); } }
+  if (d.labels) {
+    const all = [...bot, ...top, ...(d.k === 'sph' ? [[O - SR, O], [O + SR, O]] : [])], x1 = Math.max(...all.map(p => p[0])) + size * .05, x0 = Math.min(...all.map(p => p[0])) - size * .05, Y = z => P(0, 0, z)[1], fs = size / 23; g.font = `600 ${fs}px system-ui,sans-serif`; g.textBaseline = 'middle'; g.lineWidth = lw; const u = ' ' + d.unit;
+    const dim = (x, a, b, s, c, side) => { g.strokeStyle = g.fillStyle = c; seg([x, a], [x, b]); for (const y of [a, b]) seg([x - size * .012, y], [x + size * .012, y]); g.textAlign = side > 0 ? 'left' : 'right'; g.fillText(s, x + side * size * .02, (a + b) / 2); };
+    const tag = (p, s) => { g.fillStyle = clear || !round ? col(1) : '#fff'; g.textAlign = 'center'; g.fillText(s, p[0], p[1]); }, zm = d.inv || d.k === 'cyl' ? d.h : 0;
+    if (d.k !== 'sph') dim(x1, Y(0), Y(d.h), nf(d.h) + u, col(1), 1); if (d.water) dim(x0, Y(0), Y(w), 'h=' + nf(+w.toPrecision(3)), 'rgb(20,120,240)', -1);
+    if (round) { const c = P(0, 0, d.k === 'sph' ? d.a : zm), e = [c[0] + SR, c[1]]; g.strokeStyle = clear ? col(1) : '#fff'; seg(c, e); tag([(c[0] + e[0]) / 2, c[1] - fs * .7], 'r=' + nf(d.a) + u); }
+    else { const R = ring(zm), F = B.map((_, i) => front(L, i)); let n = 0; for (let i = 0; i < N && n < 2; i++) if (F[i]) { const j = (i + 1) % N, m = [(R[i][0] + R[j][0]) / 2, (R[i][1] + R[j][1]) / 2], c = P(0, 0, zm), v = [m[0] - c[0], m[1] - c[1]], l = Math.hypot(...v) || 1; tag([m[0] + v[0] / l * fs * (zm ? -1 : 1.3), m[1] + (zm ? -fs * .2 : fs * .9)], nf(d.k === 'box' && i % 2 ? d.b : d.a) + u); n++; } }
+  }
+}
+const solidPics = new WeakMap();
+function solidImg(d, size = 1000) { let i = solidPics.get(d); if (!i) { const c = $('canvas', { width: size, height: size }); drawSolid(c.getContext('2d'), size, d, null); i = { src: c, png: null }; solidPics.set(d, i); } return i; }
+const makeSolid = (o, x, y, s) => { const d = solidOf(o); return new Pic({ img: solidImg(d), d3: d, x: x - s / 2, y: y - s / 2, w: s, h: s }); };
+
+// ───── التشغيل ─────
+const moves = s => !!s.mv || !!(s.d3 && (s.d3.spin || spanOf(s.d3) > 0));
+/** موضع العنصر على مساره بعد t ثانية: [dx, dy, انتهى] */
+function along(m, t) {
+  if (!m._l) { const l = [0]; for (let i = 2; i < m.p.length; i += 2) l.push(l[l.length - 1] + Math.hypot(m.p[i] - m.p[i - 2], m.p[i + 1] - m.p[i - 1])); Object.defineProperty(m, '_l', { value: l }); }
+  const l = m._l, T = l[l.length - 1] || 1; let s = t * m.sp, end = false; if (m.loop === 0) { end = s >= T; s = Math.min(s, T); } else if (m.loop === 1) s %= T; else { s %= 2 * T; if (s > T) s = 2 * T - s; }
+  let a = 0, b = l.length - 1; while (b - a > 1) { const c = (a + b) >> 1; l[c] <= s ? a = c : b = c; } const f = l[b] > l[a] ? (s - l[a]) / (l[b] - l[a]) : 0; return [m.p[a * 2] + (m.p[b * 2] - m.p[a * 2]) * f, m.p[a * 2 + 1] + (m.p[b * 2 + 1] - m.p[a * 2 + 1]) * f, end];
+}
+const AN = {
+  on: false, active: false, clock: 0, last: 0, speed: 1, st: new Map(), hide: null, groups: [], els: new Map(), focus: 0, steps: false, n: 0, edit: null,
+  play() { select([]); if (!page.strokes.some(moves)) return; if (this.active && !this.on && this.done) this.reset(); this.on = this.active = true; this.done = false; this.last = 0; this.sync(); this.bar(); wake(); },
+  pause() { this.on = false; this.bar(); wake(); },
+  /** يرجع كل شيء إلى مكانه الأصلي */
+  reset() { this.on = this.active = this.done = false; this.clock = 0; this.st.clear(); this.hide = null; this.groups = []; for (const e of this.els.values()) e.remove(); this.els.clear(); if (page) redraw(); },
+  stop() { if (this.active || this.edit) { this.edit = null; this.reset(); this.bar(); } },
+  state(s) { let r = this.st.get(s.id); if (!r || r.d !== s.d3) { r = { d: s.d3, w: s.d3.w0, yaw: 0, t: 0, clock: 0, run: false }; this.st.set(s.id, r); } return r; },
+  sync() {   // ما يتحرك يُخفى من الصفحة المخزنة ويُرسم فوقها
+    const L = this.edit ? page.strokes.filter(s => s.id === this.edit.id) : page.strokes.filter(moves), ids = new Set(L.map(s => s.id)), old = this.hide; this.list = L; this.src = page.strokes; if (!old || old.size !== ids.size || [...ids].some(i => !old.has(i))) { this.hide = ids; redraw(); }
+    for (const [id, e] of this.els) if (!ids.has(id)) { e.remove(); this.els.delete(id); }
+  },
+  frame(now) {
+    if (!this.active && !this.edit || !page) return; if (this.src !== page.strokes) this.sync(); const dt = this.on && this.last ? Math.min((now - this.last) / 1000, .1) : 0; this.last = this.on ? now : 0; this.clock += dt; let busy = false; const groups = [], skip = D && D.live && ++this.n % 3;
+    for (const s of this.list) {
+      let dx = 0, dy = 0; if (s.mv && this.active) { const q = along(s.mv, this.clock * this.speed0(s)); dx = q[0]; dy = q[1]; if (!q[2]) busy = true; }
+      if (!s.d3) { groups.push({ s, dx, dy }); continue; }
+      const d = this.edit ? this.edit.d : s.d3, r = this.edit ? null : this.state(s), T = this.edit ? 0 : spanOf(d);
+      if (r) { r.clock += dt; if (d.spin) { r.yaw += dt * .7 * this.speed; busy = true; } r.run = this.on; if (T) { r.t = Math.min(r.t + dt * this.speed * T / 20, T); r.w = r.t >= T ? (flowOf(d) < 0 ? 0 : d.h) : depthAt(d, volAt(d, d.w0) + flowOf(d) * r.t); if (r.t < T) busy = true; else r.run = false; } }
+      let e = this.els.get(s.id); if (!e) { e = $('canvas'); this.els.set(s.id, e); $id('live3').append(e); } const css = s.w * vp.s, px = Math.round(clamp(css * Math.min(dpr, 2), 60, 1300)), p = toScreen({ x: s.x + dx, y: s.y + dy }); if (e.width !== px) { e.width = e.height = px; e._d = null; }
+      e.style.cssText = `width:${css}px;height:${css}px;transform:translate(${p.x}px,${p.y}px)`; if (!skip && (this.on || e._d !== d || e._w !== (r && r.w))) { drawSolid(e.getContext('2d'), px, d, r); e._d = d; e._w = r && r.w; }
+    }
+    if (groups.length || this.groups.length) need = true; this.groups = groups; if (this.on && !busy) { this.on = false; this.done = true; this.bar(); } this.read();
+  },
+  speed0() { return this.speed; },
+  tank() { const L = page ? page.strokes.filter(s => s.d3 && s.d3.water) : []; return L.find(s => sel.has(s.id)) || L.find(s => s.id === this.focus) || L[0]; },
+  /** لوحة التشغيل والقيم الحية */
+  bar() {
+    const el = $id('anim'), t = this.tank(), any = page && page.strokes.some(moves); el.hidden = !any && !t; if (el.hidden) return; el.className = 'panel' + (S.left ? ' r' : ''); this.focus = t ? t.id : 0; const sp = $('input', { type: 'range', min: -2, max: 2, step: .25, value: Math.log2(this.speed), 'aria-label': tr('السرعة', 'Speed') }); sp.oninput = () => { const o = this.speed; this.speed = 2 ** sp.value; this.clock *= o / this.speed; };
+    this.out = $('div', { className: 'vals' }); const K = [any ? $('div', { className: 'ctl' }, big(this.on ? tr('إيقاف', 'Pause') : tr('تشغيل', 'Play'), () => this.on ? this.pause() : this.play(), this.on ? '' : 'go'), big(tr('إعادة', 'Reset'), () => { this.reset(); this.bar(); }), $('label', {}, tr('السرعة', 'Speed'), sp)) : null];
+    if (t) { const d = t.d3, h = this.hs = $('input', { type: 'range', min: 0, max: 1000, 'aria-label': tr('عمق الماء', 'Depth') }), T = spanOf(d); h.disabled = !T; h.oninput = () => { if (!this.active) { this.active = true; this.sync(); } this.on = false; const r = this.state(t), v = volAt(d, d.w0), z = h.value / 1000 * d.h, q = flowOf(d); r.t = clamp((volAt(d, z) - v) / q, 0, T); r.w = depthAt(d, v + q * r.t); this.done = false; wake(); }; h.onchange = () => this.bar(); K.push(this.out, T ? $('label', { className: 'dep' }, tr('العمق', 'Depth'), h) : null, T ? big(this.steps ? tr('إخفاء الحل', 'Hide solution') : tr('إظهار الحل', 'Show solution'), () => { this.steps = !this.steps; this.bar(); }) : null, this.sol = this.steps && T ? $('div', { className: 'sol' }) : null); } else this.hs = this.sol = null;
+    el.replaceChildren(...K.filter(Boolean)); this._r = ''; this.read();
+  },
+  read() {
+    const t = this.tank(); if (!t || !this.out || $id('anim').hidden) return; if (t.id !== this.focus) return this.bar(); const d = t.d3, r = this.st.get(t.id), live = r && r.d === d ? r : { w: d.w0, t: 0 }, w = live.w, q = flowOf(d), U = d.unit, u = d.time, A = areaAt(d, w), rate = A > 1e-9 * d.h * d.h && spanOf(d) ? q / A : NaN, key = [w, live.t, d.w0].join(); if (key === this._r) return; this._r = key;
+    const V = (n, v, s) => $('div', {}, $('span', {}, n), $('b', {}, v + ' ' + s)); this.out.replaceChildren(V(tr('الزمن t', 'Time t'), nf(+live.t.toPrecision(3)), u), V(tr('العمق h', 'Depth h'), nf(+w.toPrecision(4)), U), V(tr('الحجم V', 'Volume V'), nf(+volAt(d, w).toPrecision(4)), U + '³'), V('dh/dt', nf(rate), U + '/' + u)); if (document.activeElement !== this.hs || this.on) this.hs.value = w / d.h * 1000; if (this.sol) this.sol.replaceChildren(...solution(d, w, u).map(l => $('p', { dir: /[\u0600-\u06ff]{3}/.test(l) ? 'rtl' : 'ltr' }, l)));
+  },
+};
+function solution(d, h, u) {
+  const q = flowOf(d), U = d.unit, A = areaAt(d, h), H = nf(d.h), a = nf(d.a), z = nf(+h.toPrecision(4)), Q = nf(q), R = q / A, S0 = [`dV/dt = ${nf(d.qi)} − ${nf(d.qo)} = ${Q} ${U}³/${u}`];
+  if (d.k === 'sph') S0.push(`V = π h² (3r − h) / 3`, `dV/dt = π (2rh − h²) · dh/dt`, `${Q} = π (2×${a}×${z} − ${z}²) · dh/dt`);
+  else if (taper(d) && d.inv) { const c = d.k === 'cone'; S0.push(tr('من تشابه المثلثات:', 'Similar triangles:'), c ? `r / h = ${a} / ${H}  ⇒  r = ${times(d.a / d.h, 'h')}` : `x / h = ${a} / ${H}  ⇒  x = ${times(d.a / d.h, 'h')}`, c ? `V = ⅓ π r² h = ${times((d.a / d.h) ** 2 / 3, 'π h³')}` : `V = ⅓ x² h = ${times((d.a / d.h) ** 2 / 3, 'h³')}`, c ? `dV/dt = ${times((d.a / d.h) ** 2, 'π h²')} · dh/dt` : `dV/dt = ${times((d.a / d.h) ** 2, 'h²')} · dh/dt`, c ? `${Q} = ${times((d.a / d.h) ** 2, `π (${z})²`)} · dh/dt` : `${Q} = ${times((d.a / d.h) ** 2, `(${z})²`)} · dh/dt`); }
+  else if (taper(d)) S0.push(tr('مساحة سطح الماء عند العمق h:', 'Water surface at depth h:'), `A = ${d.k === 'cone' ? 'π r²' : 'a²'} (1 − h/H)² = ${nf(A)} ${U}²`, `dV/dt = A · dh/dt`, `${Q} = ${nf(A)} · dh/dt`);
+  else S0.push(`${d.k === 'cyl' ? 'A = π r²' : d.k === 'pri' ? 'A = (√3/4) a²' : 'A = ' + a + ' × ' + nf(d.b)} = ${nf(A)} ${U}²`, `V = A h = ${nf(A)} h`, `dV/dt = ${nf(A)} · dh/dt`, `${Q} = ${nf(A)} · dh/dt`);
+  const pi = d.k === 'cyl' || d.k === 'cone' || d.k === 'sph', f = Number.isFinite(R) && pi ? frac(R * PI, true) : ''; const [n, m] = f.split('/'), ex = f && f.length < 12 ? (m ? `${n}/(${m}π)` : /\./.test(n) ? '' : `${n}/π`) : ''; S0.push(`dh/dt = ${ex ? ex + ' ≈ ' : ''}${nf(R)} ${U}/${u}`); if (Number.isFinite(R)) S0.push(R < 0 ? tr(`ينخفض مستوى الماء بمعدل \u2066${nf(-R)} ${U}/${u}\u2069`, `Level falls at ${nf(-R)} ${U}/${u}`) : tr(`يرتفع مستوى الماء بمعدل \u2066${nf(R)} ${U}/${u}\u2069`, `Level rises at ${nf(R)} ${U}/${u}`)); return S0;
+}
+
+// ───── القوائم ─────
+const EXAMPLES = [[['خزان يتسرب منه الماء', 'Leaking tank'], { k: 'box', a: 2, b: 2, h: 3, water: true, w0: 3, qo: .4, time: 'h' }], [['خزان أسطواني يمتلئ', 'Filling cylinder'], { k: 'cyl', a: 1, h: 3, water: true, w0: .3, qi: .5, time: 'min' }], [['مرشح مخروطي', 'Conical filter'], { k: 'cone', inv: true, a: 8, h: 24, water: true, w0: 6, qi: 5, qo: 1, unit: 'cm' }], [['كرة تفرغ', 'Draining sphere'], { k: 'sph', a: 3, water: true, w0: 5, qo: 2, time: 'min' }]];
+const DEFS = { cube: { a: 2 }, box: { a: 3, b: 2, h: 2 }, cyl: { a: 1, h: 3 }, cone: { a: 1.5, h: 3 }, sph: { a: 2 }, pyr: { a: 2, h: 3 }, pri: { a: 2, h: 3 } };
+function putSolid(o) { closePop(); AN.stop(); const L = FL.open && !S.left ? FL.width() : 0, W = FL.open && S.left ? FL.width() : 0, c = toPage({ x: (L + (S.left ? 84 : 270) + innerWidth - W - (S.left ? 270 : 84)) / 2, y: innerHeight * .45 }), n = page.strokes.filter(s => s.d3).length % 5 * 30 / vp.s, s = makeSolid(o, c.x + n, c.y + n, clamp(innerWidth - L - W - 370, 260, 460) / vp.s); addStroke(s); setTool('select'); select([s.id]); AN.focus = s.id; AN.bar(); }
+function solidsMenu(a) {
+  const pic = o => { const d = solidOf({ labels: false, ...o }), c = $('canvas', { width: 200, height: 200 }); drawSolid(c.getContext('2d'), 200, d, null); return c; }, T = (n, o) => tile(pic(o), tr(...n), false, () => putSolid(o));
+  pop(a, () => [h2(tr('مجسمات وحركة', '3D and motion')), sec(tr('مجسمات ثلاثية الأبعاد', '3D solids')), $('div', { className: 'grid g4 wh' }, ...Object.keys(SOLIDS).map(k => T(SOLIDS[k], { k, clear: false, ...DEFS[k] }))), sec(tr('أمثلة تتحرك (تقدر تغيّر أرقامها)', 'Moving examples')), $('div', { className: 'grid g4 wh' }, ...EXAMPLES.map(e => T(e[0], e[1]))), sec(tr('تحريك أي رسم أو صورة', 'Move anything')), note(tr('حدّد الشيء بأداة «تحديد»، ثم اضغط «مسار حركة» وارسم الطريق الذي يمشي عليه، ثم «تشغيل».', 'Select it, tap “Motion path”, draw the path, then Play.'))]);
+}
+const oneSolid = () => { const p = picked(); return p.length === 1 && p[0].d3 ? p[0] : null; };
+function setSolid(o) { const s = oneSolid(); if (!s) return; AN.stop(); const d = solidOf({ ...s.d3, ...o }); swap([s.copy({ d3: d, img: solidImg(d) })]); AN.bar(); }
+const numIn = (t, v, f) => { const i = $('input', { type: 'text', inputMode: 'decimal', value: String(+v.toPrecision(6)), 'aria-label': t }); i.onchange = () => { const x = parseFloat(i.value.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[٫,،]/, '.')); if (Number.isFinite(x) && x >= 0) f(x); else say(tr('اكتب رقماً صحيحاً', 'Enter a number')); reload(); }; return $('label', { className: 'num' }, $('span', {}, t), i); };
+function solidMenu(a) {
+  pop(a, () => {
+    const s = oneSolid(); if (!s) return [note('')]; const d = s.d3, N = (t, k, m = {}) => numIn(t, d[k], v => setSolid({ [k]: v, ...m })), R = d.k === 'cyl' || d.k === 'cone' || d.k === 'sph', u = ` (${d.unit})`, q = ` (${d.unit}³/${d.time})`;
+    return [h2(tr(...SOLIDS[d.k])), $('div', { className: 'grid g3' }, N((R ? tr('نصف القطر', 'Radius') : tr('الطول', 'Side')) + u, 'a'), d.k === 'box' ? N(tr('العرض', 'Depth') + u, 'b') : null, d.k !== 'cube' && d.k !== 'sph' ? N(tr('الارتفاع', 'Height') + u, 'h') : null),
+      toggle(tr('فيه ماء', 'Water'), d.water, v => { setSolid({ water: v, w0: v && !d.w0 ? d.h : d.w0, qo: v && !d.qi && !d.qo ? +(volAt(d, d.h) / 20).toPrecision(2) : d.qo }); reload(); }),
+      d.water ? $('div', { className: 'grid g3' }, N(tr('عمق البداية', 'Start depth') + u, 'w0'), N(tr('يُصب', 'Inflow') + q, 'qi'), N(tr('يتسرب', 'Outflow') + q, 'qo')) : null, d.water && !spanOf(d) ? note(tr('الماء لا يتغير بهذه الأرقام: غيّر الصب أو التسرب أو عمق البداية.', 'Water level is constant with these values.')) : null,
+      row($('span', {}, tr('وحدة الطول', 'Length')), choice(['m', 'cm'], d.unit === 'm' ? 0 : 1, i => setSolid({ unit: ['m', 'cm'][i] }))), d.water ? row($('span', {}, tr('وحدة الزمن', 'Time')), choice([tr('ثانية', 's'), tr('دقيقة', 'min'), tr('ساعة', 'h')], ['s', 'min', 'h'].indexOf(d.time), i => setSolid({ time: ['s', 'min', 'h'][i] }))) : null,
+      taper(d) ? toggle(tr('الرأس إلى الأسفل', 'Apex down'), d.inv, v => setSolid({ inv: v })) : null, toggle(tr('يدور تلقائياً', 'Auto rotate'), d.spin, v => setSolid({ spin: v })), d.water ? null : toggle(tr('شفاف', 'Transparent'), d.clear, v => setSolid({ clear: v })), toggle(tr('كتابة الأبعاد', 'Show dimensions'), d.labels, v => setSolid({ labels: v })), sec(tr('اللون', 'Color')), ...colorRows(d.color, c => setSolid({ color: c }), false)];
+  });
+}
+let pathMode = false;
+function pathMenu(a) {
+  const m = picked().find(s => s.mv); const draw = () => { closePop(); AN.stop(); pathMode = true; say(tr('ارسم الآن المسار على السبورة', 'Draw the path now'), 6000); }; if (!m) return draw(); const set = o => { AN.stop(); swap(picked().map(s => s.copy({ mv: o && s.mv ? cleanMv({ ...s.mv, ...o }) : o ? s.mv : null }))); AN.bar(); };
+  pop(a, () => { const v = (picked().find(s => s.mv) || m).mv; return [h2(tr('مسار الحركة', 'Motion path')), choice([tr('مرة واحدة', 'Once'), tr('يعيد من البداية', 'Loop'), tr('ذهاب وإياب', 'Back and forth')], v.loop, i => set({ loop: i })), $('div', { className: 'row' }, $('span', {}, tr('السرعة', 'Speed')), big(tr('أبطأ', 'Slower'), () => { set({ sp: v.sp / 1.4 }); reload(); }), big(tr('أسرع', 'Faster'), () => { set({ sp: v.sp * 1.4 }); reload(); })), row(big(tr('رسم مسار جديد', 'New path'), draw), big(tr('إلغاء الحركة', 'Remove motion'), () => { set(null); closePop(); }, 'red'))]; });
+}
+function endPath(P) {
+  pathMode = false; const o = P[0], q = [0, 0]; let last = o, len = 0; for (const p of P) { const l = Math.hypot(p.x - last.x, p.y - last.y); if (l * vp.s < 3) continue; len += l; last = p; q.push(+(p.x - o.x).toFixed(2), +(p.y - o.y).toFixed(2)); }
+  if (len * vp.s < 20) return say(tr('المسار قصير. أعد المحاولة.', 'Path too short.')); let r = q; while (r.length > 1000) r = r.filter((_, i) => (i >> 1) % 2 === 0); const mv = cleanMv({ p: r, sp: Math.max(len / 3, 60), loop: 2 }); swap(picked().map(s => s.copy({ mv }))); $id('toast').hidden = true; AN.play();
+}
+</script><script>'use strict';
 const $ = (t, o = {}, ...k) => { const e = document.createElement(t); for (const a in o) a in e && a !== 'style' ? e[a] = o[a] : e.setAttribute(a, o[a]); e.append(...k.filter(x => x != null)); return e; };
 const S = { en: false, pencilOnly: false, pencilSeen: false, left: false, snap: true, hold: 3, sens: 0.5, eraserR: 14, eraserWhole: false, lineShape: 'straight', ptr: { mode: 'laser', color: hex(0xFF1F1F), size: 6, duration: 1.2 },
   pens: [[0x1B1D22], [0xD62F2F], [0x1C5FD6], [0x159447]].map(c => ({ ...preset('classic'), color: hex(c[0]) })), pen: 0, linePen: preset('classic'), mine: [], favs: [], ruler: null, rulerOn: false, files: [], file: 0, fileW: 0, cut: true };
@@ -821,13 +981,14 @@ const $id = i => document.getElementById(i);
 const flat = P => { const f = new Float32Array(P.length * 5); P.forEach((p, i) => f.set([p.x, p.y, p.p, p.alt, p.t], i * 5)); return f; };
 const unflat = f => { const o = []; for (let i = 0; i < f.length; i += 5) o.push(PT(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4])); return o; };
 const b64 = b => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
-const packStroke = (s, page) => s.isPic ? { id: s.id, page, pic: { png: s.img.png, x: s.x, y: s.y, w: s.w, h: s.h, tint: s.tint } } : ({ id: s.id, page, pts: flat(s.pts), pen: s.pen, smooth: s.smooth, arc0: s.arc0, cs: s.cs, ce: s.ce });
+const packStroke = (s, page) => s.isPic ? { id: s.id, page, mv: s.mv, pic: { d3: s.d3, png: s.img.png, x: s.x, y: s.y, w: s.w, h: s.h, tint: s.tint } } : ({ id: s.id, page, pts: flat(s.pts), pen: s.pen, smooth: s.smooth, arc0: s.arc0, cs: s.cs, ce: s.ce, mv: s.mv });
 const pngs = new WeakMap();
 async function decodePng(png) {   // ArrayBuffer ← صورة جاهزة للرسم
   if (pngs.has(png)) return pngs.get(png); const u = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
   try { const i = new Image(); i.src = u; await i.decode(); const c = $('canvas', { width: i.naturalWidth, height: i.naturalHeight }); c.getContext('2d').drawImage(i, 0, 0); const o = { src: c, png }; pngs.set(png, o); return o; } finally { URL.revokeObjectURL(u); }
 }
-const unpackStroke = async r => r.pic ? new Pic({ ...r.pic, id: r.id, img: await decodePng(typeof r.pic.png === 'string' ? Uint8Array.from(atob(r.pic.png), c => c.charCodeAt(0)).buffer : r.pic.png) }) : new Stroke({ ...r, pts: unflat(r.pts), pen: { ...PEN0, ...r.pen } });
+const unpackStroke = async r => { r = { ...r, mv: cleanMv(r.mv) }; if (r.pic && r.pic.d3) { const d = solidOf(r.pic.d3), p = r.pic; if (![p.x, p.y, p.w, p.h].every(Number.isFinite)) throw 0; return new Pic({ ...p, id: r.id, mv: r.mv, d3: d, img: solidImg(d) }); } return unpackPlain(r); };
+const unpackPlain = async r => r.pic ? new Pic({ ...r.pic, id: r.id, mv: r.mv, img: await decodePng(typeof r.pic.png === 'string' ? Uint8Array.from(atob(r.pic.png), c => c.charCodeAt(0)).buffer : r.pic.png) }) : new Stroke({ ...r, pts: unflat(r.pts), pen: { ...PEN0, ...r.pen } });
 let saveT; const saveSettings = () => { clearTimeout(saveT); saveT = setTimeout(() => DB.put('kv', JSON.parse(JSON.stringify(S)), 'settings'), 300); };
 
 // ───── الصفحات والتراجع ─────
@@ -849,7 +1010,7 @@ async function loadPage(id) {
 }
 const saveLesson = () => { mem.set(lesson.id, lesson); return DB.put('lessons', { ...lesson }); };
 let turn = 0;
-async function go(i) { cancelDraw(); select([]); const k = ++turn; lesson.cur = clamp(i, 0, lesson.pages.length - 1); const h = await loadPage(lesson.pages[lesson.cur]); if (k !== turn) return; page = h.state; lesson.cur = lesson.pages.findIndex(p => H.get(p) === h); home(); saveLesson(); bars(); }
+async function go(i) { AN.stop(); cancelDraw(); select([]); const k = ++turn; lesson.cur = clamp(i, 0, lesson.pages.length - 1); const h = await loadPage(lesson.pages[lesson.cur]); if (k !== turn) return; page = h.state; lesson.cur = lesson.pages.findIndex(p => H.get(p) === h); home(); saveLesson(); bars(); }
 async function addPage(copy) { const id = newID(), st = copy ? { strokes: page.strokes.map(s => s.copy({})), bg: page.bg } : emptyPage(page.bg); lesson.pages.splice(lesson.cur + 1, 0, id); H.set(id, { state: emptyPage(page.bg), undo: [], redo: [] }); await go(lesson.cur + 1); persist(emptyPage(), st); H.get(id).state = page = st; redraw(); }
 function dropPage(i) { const id = lesson.pages[i]; lesson.pages.splice(i, 1); if (!lesson.pages.length) lesson.pages.push(newID()); H.delete(id); wipe([id]); return go(lesson.cur >= i ? Math.max(lesson.cur - 1, 0) : lesson.cur); }
 const wipe = ids => DB.tx(['pages', 'strokes'], t => { for (const id of ids) { t.objectStore('pages').delete(id); const q = t.objectStore('strokes').index('page').openKeyCursor(id); q.onsuccess = () => { const c = q.result; if (c) { t.objectStore('strokes').delete(c.primaryKey); c.continue(); } }; } });
@@ -857,7 +1018,7 @@ async function newLesson() { const d = new Date(); lesson = { id: newID(), title
 async function openLesson(l) { cancelDraw(); if (lesson && lesson !== l) await saveLesson(); if (DB.ok) H.clear(); lesson = l; DB.put('kv', l.id, 'last'); await go(l.cur); }
 const lessons = async () => (DB.ok ? (await DB.all('lessons')).map(l => l.id === lesson.id ? lesson : l) : [...mem.values()]).sort((a, b) => b.modified - a.modified);
 async function exportText() {
-  const pages = []; for (const id of lesson.pages) { const h = await loadPage(id); pages.push({ bg: h.state.bg, strokes: h.state.strokes.map(s => s.isPic ? { pic: { ...packStroke(s, 0).pic, png: b64(s.img.png) } } : ({ ...packStroke(s, 0), pts: [...flat(s.pts)].map(v => Math.round(v * 1000) / 1000) })) }); }
+  const pages = []; for (const id of lesson.pages) { const h = await loadPage(id); pages.push({ bg: h.state.bg, strokes: h.state.strokes.map(s => s.isPic ? { mv: s.mv, pic: { ...packStroke(s, 0).pic, png: s.d3 ? null : b64(s.img.png) } } : ({ ...packStroke(s, 0), pts: [...flat(s.pts)].map(v => Math.round(v * 1000) / 1000) })) }); }
   return JSON.stringify({ app: 'sabboura', v: 1, title: lesson.title, subject: lesson.subject, grade: lesson.grade, teacher: lesson.teacher, pages });
 }
 async function importText(t) {
@@ -884,14 +1045,15 @@ function tick(now) {
   raf = 0; const t = performance.now(); if (M) M.frames.push(now);
   if (D && D.live && !D.live.straight) checkHold(t);
   if (trail) { if (trailSeg(t).n) need = true; else { trail = null; need = true; } }
+  AN.frame(now);
   if (need && page) {
     const live = []; if (D && D.live) live.push(liveLayer());
     if (preview) live.push({ seg: preview.seg, passes: preview.passes, mul: preview.pen.multiply, box: preview.box });
     if (trail) { const s = trailSeg(t), b = new Box(), p = { ...preset('laser'), color: S.ptr.color, width: S.ptr.size * 1.2 / vp.s, glow: 1.2 }, m = maxR(p) + S.ptr.size * 2 / vp.s; for (let i = 0; i < s.n * 12; i += 12) b.add(s.f[i], s.f[i + 1], m).add(s.f[i + 2], s.f[i + 3], m); live.push({ seg: s, passes: S.ptr.mode === 'laser' ? passesFor(p) : [PLAIN], mul: false, box: b }); }
     const old = fast; if (old && dirty !== 'all') dirty = 'all';
-    if (R.draw({ page, vp, dpr, dirty, append, hidden: floating.length ? sel : null, floating, shift, live, fast })) { if (!fast) { dirty = null; append = []; } need = false; if (M && D && D.newest) { M.lat.push(performance.now() - D.newest); D.newest = 0; } }
+    if (R.draw({ page, vp, dpr, dirty, append, hidden: floating.length ? sel : AN.hide, groups: AN.groups, floating, shift, live, fast })) { if (!fast) { dirty = null; append = []; } need = false; if (M && D && D.newest) { M.lat.push(performance.now() - D.newest); D.newest = 0; } }
   }
-  if (D || trail || M || need && !R.lost) raf = raf || requestAnimationFrame(tick);
+  if (D || trail || M || AN.on || need && !R.lost) raf = raf || requestAnimationFrame(tick);
 }
 function addStroke(s) { const n = { strokes: page.strokes.concat(s), bg: page.bg }; if (!dirty) append.push(s); else if (dirty !== 'all') redraw(); commit(n); wake(); }
 
@@ -910,6 +1072,7 @@ function liveLayer() {
 }
 function begin(e) {
   const s = { x: e.clientX, y: e.clientY }, p = toPage(s); D = { id: e.pointerId, pencil: e.pointerType === 'pen', t0: e.timeStamp, before: page, path: [p], act: 'draw', newest: 0 };
+  if (tool === 'select' && (AN.active || AN.edit) && sel.size && !pathMode) AN.stop();
   if (tool === 'pen') { select([]); if (S.rulerOn) D.edge = rulerEdge(s); const pen = { ...curPen() }; D.live = { pen, passes: passesFor(pen), b: new Builder(pen), pts: [], pred: [], box: new Box() }; D.hx = s.x; D.hy = s.y; D.ht = performance.now(); }
   else if (tool === 'eraser') ring(s); else if (tool === 'pointer') trail = { items: [{ ...p, t: performance.now() }], down: true, up: 0 }; else if (tool === 'select') D.act = selAction(s);
   move(e); wake();
@@ -942,7 +1105,7 @@ function end(e) {
   else if (tool === 'pointer') { trail.down = false; trail.up = performance.now(); } else if (tool === 'select') endSel(d);
   wake();
 }
-function cancelDraw() { if (!D) return; page = D.before; D = null; preview = null; trail = null; floating = []; shift = { x: 0, y: 0 }; $id('ring').hidden = true; layoutSel(); redraw(); }
+function cancelDraw() { if (!D) return; if (AN.edit) AN.stop(); page = D.before; D = null; preview = null; trail = null; floating = []; shift = { x: 0, y: 0 }; $id('ring').hidden = true; layoutSel(); redraw(); }
 function straighten(q) { const l = D.live, a = l.pts[0], p = l.pts.reduce((s, x) => s + x.p, 0) / l.pts.length; l.straight = new Stroke({ pts: [PT(a.x, a.y, p), PT(q.x, q.y, p)], pen: l.pen, smooth: false }); }
 function checkHold(t) { if (!S.snap || D.edge || t - D.ht < S.hold * 1000) return; const l = D.live; D.ht = t; if (looksStraight(l.pts.map(p => ({ x: p.x * vp.s, y: p.y * vp.s })), S.sens)) { l.pred = []; straighten(l.pts[l.pts.length - 1]); need = true; } }
 function erase(a, b) {
@@ -960,20 +1123,21 @@ function trailSeg(now) {
 
 // ───── التحديد ─────
 const picked = () => page.strokes.filter(s => sel.has(s.id)), selBox = () => picked().reduce((b, s) => b.join(s.box), new Box()), selLine = () => { const p = picked(); return p.length === 1 && p[0].isLine ? p[0] : null; };
-function select(ids) { sel = new Set(ids); layoutSel(); }
+function select(ids) { if (!ids.length) pathMode = false; sel = new Set(ids); layoutSel(); }
 const selRect = () => { const b = selBox(); if (b.empty) return null; const a = toScreen({ x: b.x0, y: b.y0 }), c = toScreen({ x: b.x1, y: b.y1 }); return { x: a.x - 8, y: a.y - 8, X: c.x + 8, Y: c.y + 8 }; };
 function layoutSel() {
   const box = $id('sel'), bar = $id('selbar'); if (!sel.size || !page || floating.length) { box.hidden = bar.hidden = true; return; } const r = selRect(); if (!r) { sel.clear(); box.hidden = bar.hidden = true; return; }
-  const l = selLine(), K = l ? l.pts.map(toScreen) : [{ x: r.X, y: r.Y }]; box.hidden = bar.hidden = false; $id('orig').hidden = !picked().some(s => s.tint); $id('thick').hidden = picked().every(s => s.isPic); box.replaceChildren(...(l ? [] : [$('i', { className: 'fr', style: `left:${r.x}px;top:${r.y}px;width:${r.X - r.x}px;height:${r.Y - r.y}px` })]), ...K.map(p => $('i', { className: 'kn', style: `left:${p.x - 9}px;top:${p.y - 9}px` })));
+  const l = selLine(), K = l ? l.pts.map(toScreen) : [{ x: r.X, y: r.Y }]; box.hidden = bar.hidden = false; $id('orig').hidden = !picked().some(s => s.tint); $id('thick').hidden = picked().every(s => s.isPic); $id('set3').hidden = !oneSolid(); box.replaceChildren(...(l ? [] : [$('i', { className: 'fr', style: `left:${r.x}px;top:${r.y}px;width:${r.X - r.x}px;height:${r.Y - r.y}px` })]), oneSolid() ? $('i', { className: 'kn rot', style: `left:${r.x - 13}px;top:${r.Y - 13}px` }, svg('rot')) : '', ...K.map(p => $('i', { className: 'kn', style: `left:${p.x - 9}px;top:${p.y - 9}px` })));
   const L = FL.open && !S.left ? FL.width() : 0, W = FL.open && S.left ? FL.width() : 0; bar.style.left = clamp((r.x + r.X) / 2, L + 170, Math.max(L + 170, innerWidth - W - 170)) + 'px'; bar.style.top = clamp(r.y - 62 > 76 ? r.y - 62 : r.Y + 14, 76, innerHeight - 130) + 'px';
 }
 function selAction(s) {
-  if (!sel.size) return 'draw'; const r = selRect(), l = selLine(), near = p => Math.hypot(p.x - s.x, p.y - s.y) < 28; if (!r) return 'draw';
-  if (l) { if (near(toScreen(l.pts[0]))) return 'p0'; if (near(toScreen(l.pts[1]))) return 'p1'; } else if (near({ x: r.X, y: r.Y })) return 'scale';
+  if (pathMode && sel.size) return 'path'; if (!sel.size) return 'draw'; const r = selRect(), l = selLine(), near = p => Math.hypot(p.x - s.x, p.y - s.y) < 28; if (!r) return 'draw';
+  if (l) { if (near(toScreen(l.pts[0]))) return 'p0'; if (near(toScreen(l.pts[1]))) return 'p1'; } else if (near({ x: r.X, y: r.Y })) return 'scale'; else if (oneSolid() && near({ x: r.x, y: r.Y })) return 'rot';
   if (s.x >= r.x && s.x <= r.X && s.y >= r.y && s.y <= r.Y) return 'move'; select([]); return 'draw';
 }
 function dragSel(d) {
-  const a = d.path[0], b = d.path[d.path.length - 1]; if (d.act === 'draw') { preview = new Stroke({ pts: d.path.map(p => PT(p.x, p.y)), pen: { ...preset('dashed'), width: 1.5 / vp.s, color: hex(0x2F7BFF) } }); return; }
+  const a = d.path[0], b = d.path[d.path.length - 1]; if (d.act === 'draw' || d.act === 'path') { preview = new Stroke({ pts: d.path.map(p => PT(p.x, p.y)), pen: { ...preset('dashed'), width: 1.5 / vp.s, color: hex(0x2F7BFF) } }); return; }
+  if (d.act === 'rot') { const s = oneSolid(); if (!s) return; AN.edit = { id: s.id, d: { ...s.d3, yaw: s.d3.yaw - (b.x - a.x) * vp.s * .009, pitch: clamp(s.d3.pitch + (b.y - a.y) * vp.s * .007, .06, 1.45) } }; if (!AN.hide) AN.sync(); return; }
   const first = !floating.length, base = picked(), bx = selBox();
   if (d.act === 'move') { floating = base; shift = { x: b.x - a.x, y: b.y - a.y }; }
   else if (d.act === 'scale') { const w = bx.x1 - bx.x0, h = bx.y1 - bx.y0, L = Math.hypot(w, h) || 1; const k = clamp(((b.x - bx.x0) * w + (b.y - bx.y0) * h) / (L * L), 0.15, 8); floating = base.map(s => s.scaled(k, bx.x0, bx.y0)); }
@@ -981,7 +1145,7 @@ function dragSel(d) {
   if (first) redrawBox(bx); layoutSel();
 }
 function endSel(d) {
-  preview = null;
+  preview = null; if (d.act === 'path') return endPath(d.path); if (d.act === 'rot') { const e = AN.edit; if (e) { AN.stop(); setSolid({ yaw: e.d.yaw, pitch: e.d.pitch }); } return; }
   if (d.act === 'draw') {
     const b = new Box(); d.path.forEach(p => b.add(p.x, p.y));
     if (Math.max(b.x1 - b.x0, b.y1 - b.y0) * vp.s < 12) { const h = page.strokes.filter(s => touches(s, d.path[0], d.path[0], 10 / vp.s)).pop(); select(h ? [h.id] : []); }
@@ -991,7 +1155,7 @@ function endSel(d) {
   if (!floating.length) return layoutSel(); const n = d.act === 'move' ? floating.map(s => s.moved(shift.x, shift.y)) : floating; floating = []; shift = { x: 0, y: 0 }; swap(n);
 }
 function swap(n) { let i = 0; commit({ strokes: page.strokes.map(s => sel.has(s.id) ? n[i++] : s), bg: page.bg }); select(n.map(s => s.id)); redraw(); }
-const editSel = o => swap(picked().map(s => s.isPic ? s.copy('color' in o ? { tint: o.color } : {}) : s.copy({ pen: { ...s.pen, ...o } })));
+const editSel = o => swap(picked().map(s => s.d3 ? ('color' in o && o.color ? (d => s.copy({ d3: d, img: solidImg(d) }))(solidOf({ ...s.d3, color: o.color })) : s) : s.isPic ? s.copy('color' in o ? { tint: o.color } : {}) : s.copy({ pen: { ...s.pen, ...o } })));
 function delSel() { commit({ strokes: page.strokes.filter(s => !sel.has(s.id)), bg: page.bg }); select([]); redraw(); }
 function dupSel() { const n = picked().map(s => s.moved(24 / vp.s, 24 / vp.s)); commit({ strokes: page.strokes.concat(n), bg: page.bg }); select(n.map(s => s.id)); redraw(); }
 
@@ -1048,11 +1212,11 @@ for (const n of ['contextmenu', 'selectstart', 'gesturestart', 'dblclick']) docu
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step('redo', 'undo') : step('undo', 'redo'); } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) delSel(); });
 
 // ───── الواجهة ─────
-const IC = { file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', eraser: '<path d="M4 15 14 5l6 6-9 9H8z M9 10l6 6"/>', line: '<path d="M5 19 19 5"/>', pointer: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/>', ruler: '<path d="M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4"/>', select: '<path stroke-dasharray="3 2.5" d="M12 4c5 0 8 2.5 8 6s-3 6-8 6-8-2.5-8-6 3-6 8-6"/><path d="M8 16c-1 2 0 4 2 4"/>', pan: '<path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>', pens: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', book: '<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', redo: '<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h5"/>', prev: '<path d="M9 5l7 7-7 7"/>', next: '<path d="M15 5l-7 7 7 7"/>', pages: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>', add: '<path d="M12 5v14M5 12h14"/>', bg: '<path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>', zoom: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', hide: '<path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/>' };
+const IC = { solid: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>', rot: '<path d="M19 12a7 7 0 1 1-2-5M19 3v5h-5"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', eraser: '<path d="M4 15 14 5l6 6-9 9H8z M9 10l6 6"/>', line: '<path d="M5 19 19 5"/>', pointer: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/>', ruler: '<path d="M2 8h20v8H2zM6 8v3M10 8v4M14 8v3M18 8v4"/>', select: '<path stroke-dasharray="3 2.5" d="M12 4c5 0 8 2.5 8 6s-3 6-8 6-8-2.5-8-6 3-6 8-6"/><path d="M8 16c-1 2 0 4 2 4"/>', pan: '<path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>', pens: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>', book: '<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', redo: '<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h5"/>', prev: '<path d="M9 5l7 7-7 7"/>', next: '<path d="M15 5l-7 7 7 7"/>', pages: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>', add: '<path d="M12 5v14M5 12h14"/>', bg: '<path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>', zoom: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', hide: '<path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/>' };
 const svg = n => { const s = $('span', { className: 'ic' }); s.innerHTML = `<svg viewBox="0 0 24 24">${IC[n]}</svg>`; return s; };
 const btn = (icon, label, tap, o = {}) => { const b = $('button', { className: 'b' + (o.on ? ' on' : ''), disabled: !!o.off, 'aria-label': o.aria || label || '' }, typeof icon === 'string' ? svg(icon) : icon, label ? $('small', { id: o.id || '' }, label) : null); b.onclick = () => tap(b); return b; };
 const dot = c => { const d = $('span', { className: 'dot' }); d.style.background = cssHex(c); return d; }, hr = () => $('hr');
-function setTool(t) { if (tool !== t) { cancelDraw(); tool = t; if (t !== 'select') select([]); } bars(); }
+function setTool(t) { if (tool !== t) { pathMode = false; cancelDraw(); tool = t; if (t !== 'select') select([]); } bars(); }
 const active = () => tool === 'line' ? S.linePen : curPen();
 function editPen(o) { if (tool === 'line') S.linePen = { ...S.linePen, ...o }; else S.pens[S.pen] = { ...curPen(), ...o }; saveSettings(); bars(); }
 function bars() {
@@ -1060,10 +1224,10 @@ function bars() {
   rail.className = 'panel ' + (S.left ? 'left' : ''); document.documentElement.dir = S.en ? 'ltr' : 'rtl'; document.documentElement.lang = S.en ? 'en' : 'ar';
   rail.replaceChildren(...S.pens.map((p, i) => btn(dot(p.color), penName(p), b => { if (tool === 'pen' && S.pen === i) penMenu(b); else { S.pen = i; saveSettings(); setTool('pen'); } }, { on: tool === 'pen' && S.pen === i })), btn('pens', tr('الأقلام', 'Pens'), penLibrary), hr(),
     T('eraser', 'eraser', S.eraserWhole ? tr('ممحاة كلية', 'Object eraser') : tr('ممحاة جزئية', 'Eraser'), eraserMenu), T('line', 'line', tr('خطوط', 'Lines'), lineMenu), T('pointer', 'pointer', tr('مؤشر', 'Pointer'), pointerMenu), btn('ruler', tr('مسطرة', 'Ruler'), toggleRuler, { on: S.rulerOn }), T('select', 'select', tr('تحديد', 'Select')), T('pan', 'pan', tr('تحريك', 'Move')));
-  $id('top').replaceChildren(btn('book', '', lessonsMenu, { aria: tr('الدروس', 'Lessons') }), btn('file', tr('ملف', 'File'), () => FL.toggle(), { on: FL.open }), hr(), btn('undo', '', () => step('undo', 'redo'), { off: !h.undo.length, aria: tr('تراجع', 'Undo') }), btn('redo', '', () => step('redo', 'undo'), { off: !h.redo.length, aria: tr('إعادة', 'Redo') }), hr(),
+  $id('top').replaceChildren(btn('book', '', lessonsMenu, { aria: tr('الدروس', 'Lessons') }), btn('file', tr('ملف', 'File'), () => FL.toggle(), { on: FL.open }), btn('solid', tr('مجسمات', '3D'), solidsMenu), hr(), btn('undo', '', () => step('undo', 'redo'), { off: !h.undo.length, aria: tr('تراجع', 'Undo') }), btn('redo', '', () => step('redo', 'undo'), { off: !h.redo.length, aria: tr('إعادة', 'Redo') }), hr(),
     btn(S.en ? 'next' : 'prev', '', () => go(lesson.cur - 1), { off: !lesson.cur, aria: tr('السابقة', 'Previous') }), btn('pages', `${lesson.cur + 1} / ${lesson.pages.length}`, pagesMenu, { aria: tr('الصفحات', 'Pages') }), btn(S.en ? 'prev' : 'next', '', () => go(lesson.cur + 1), { off: lesson.cur >= lesson.pages.length - 1, aria: tr('التالية', 'Next') }), btn('add', '', () => addPage(), { aria: tr('صفحة جديدة', 'New page') }), hr(),
     btn('bg', '', bgMenu, { aria: tr('الخلفية', 'Background') }), btn('zoom', Math.round(vp.s * 100) + '%', home, { id: 'zoom', aria: tr('الحجم الأصلي', 'Reset zoom') }), btn('gear', '', settingsMenu, { aria: tr('الإعدادات', 'Settings') }), btn('hide', '', () => document.body.classList.add('bare'), { aria: tr('إخفاء الأدوات', 'Hide tools') }));
-  const p = active(), dock = $id('dock'), out = $('output', {}, p.width.toFixed(1)), r = $('input', { type: 'range', min: 0, max: 100, value: Math.sqrt((p.width - .5) / 59.5) * 100, 'aria-label': tr('السماكة', 'Width') });
+  AN.bar(); const p = active(), dock = $id('dock'), out = $('output', {}, p.width.toFixed(1)), r = $('input', { type: 'range', min: 0, max: 100, value: Math.sqrt((p.width - .5) / 59.5) * 100, 'aria-label': tr('السماكة', 'Width') });
   r.oninput = () => { const w = .5 + (r.value / 100) ** 2 * 59.5; out.textContent = w.toFixed(1); if (tool === 'line') S.linePen = { ...S.linePen, width: w }; else S.pens[S.pen] = { ...curPen(), width: w }; saveSettings(); }; dock.hidden = !(tool === 'pen' || tool === 'line'); dock.replaceChildren(...swatches(COLORS[0], p.color, c => editPen({ color: c })), hr(), r, out);
 }
 const COLORS = [[0x1B1D22, 0xFFFFFF, 0xD62F2F, 0x1C5FD6, 0x159447, 0xF2B705, 0xE8710A, 0x7B3FE4], [0x5B6B7F, 0x8AA6A3, 0xB78B7E, 0x8E9BC4, 0x9DB48C, 0xD8B98A, 0xC59BB0, 0x7D7A8C], [0x8B0F1A, 0x0B2A6F, 0x0A5C36, 0xB33C00, 0x4A148C, 0x006978, 0x880E4F, 0x3E2723], [0xFF2FA8, 0x18B7FF, 0x39FF14, 0xFFF01F, 0xFF5F1F, 0xBC13FE, 0x0FF0FC, 0xFF3131]];
@@ -1118,7 +1282,7 @@ async function saveCopy() {
   const u = URL.createObjectURL(f), l = $('a', { href: u, download: name }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); say(tr('إن لم يظهر الملف فاستخدم «نسخ الدرس كنص»', 'If no file appears, use “Copy as text”'));
 }
 function settingsMenu(a) { pop(a, () => [h2(tr('الإعدادات', 'Settings')), choice(['العربية', 'English'], +S.en, i => { S.en = !!i; saveSettings(); bars(); }), toggle(tr('القلم فقط يكتب (الإصبع يحرّك)', 'Only Pencil draws (fingers pan)'), S.pencilOnly, v => { S.pencilOnly = v; S.pencilSeen = true; saveSettings(); }), toggle(tr('شريط الأدوات على اليسار', 'Toolbar on the left'), S.left, v => { S.left = v; saveSettings(); bars(); if (FL.open) { FL.bar(); FL.layout(); } }), sec(tr('المستقيم الذكي', 'Smart straight line')), toggle(tr('تثبيت القلم يحوّل الخط إلى مستقيم', 'Hold to straighten'), S.snap, v => { S.snap = v; saveSettings(); }), slider(tr('مدة الانتظار', 'Hold time'), S.hold, .5, 5, v => v.toFixed(1) + tr(' ث', ' s'), v => { S.hold = v; saveSettings(); }), slider(tr('الحساسية', 'Sensitivity'), S.sens, 0, 1, v => Math.round(v * 100) + '%', v => { S.sens = v; saveSettings(); }),
-  sec(tr('اختبار السلاسة', 'Smoothness test')), note(tr('اكتب بالقلم 15 ثانية بعد الضغط، ثم تظهر النتيجة.', 'Write for 15 seconds after tapping.')), big(tr('بدء القياس', 'Start'), () => { closePop(); measure(); }), ...(typeof OFF === 'undefined' ? [] : [sec(tr('العمل بدون نت', 'Offline')), note(OFF.ready ? tr('جاهزة: تعمل بدون نت.', 'Ready to work offline.') : tr('غير جاهزة بعد: افتحها مرة والنت شغال.', 'Not ready yet: open once while online.')), big(tr('تحديث الصبورة (يحتاج نت)', 'Update (needs internet)'), () => { closePop(); OFF.update(); })]), note(tr('كل بياناتك على هذا الجهاز فقط. البرنامج لا يرسل شيئاً إلى الإنترنت.', 'All data stays on this device. Nothing is sent to the internet.') + ' · 1.2')]); }
+  sec(tr('اختبار السلاسة', 'Smoothness test')), note(tr('اكتب بالقلم 15 ثانية بعد الضغط، ثم تظهر النتيجة.', 'Write for 15 seconds after tapping.')), big(tr('بدء القياس', 'Start'), () => { closePop(); measure(); }), ...(typeof OFF === 'undefined' ? [] : [sec(tr('العمل بدون نت', 'Offline')), note(OFF.ready ? tr('جاهزة: تعمل بدون نت.', 'Ready to work offline.') : tr('غير جاهزة بعد: افتحها مرة والنت شغال.', 'Not ready yet: open once while online.')), big(tr('تحديث الصبورة (يحتاج نت)', 'Update (needs internet)'), () => { closePop(); OFF.update(); })]), note(tr('كل بياناتك على هذا الجهاز فقط. البرنامج لا يرسل شيئاً إلى الإنترنت.', 'All data stays on this device. Nothing is sent to the internet.') + ' · 1.3')]); }
 
 // ───── القياس ─────
 let M = null; function measure() { M = { lat: [], frames: [], samples: [] }; setTool('pen'); say(tr('اكتب الآن…', 'Write now…'), 15000); wake(); setTimeout(() => { const m = M; M = null; const q = (l, k) => l.length ? l.sort((x, y) => x - y)[Math.floor((l.length - 1) * k)] : 0, gap = l => l.slice(1).map((v, i) => v - l[i]).filter(v => v > 0), fr = gap(m.frames), sm = gap(m.samples).filter(v => v < 50), fm = q(fr, .5);
@@ -1131,7 +1295,7 @@ let sayT; function say(t, ms = 3500) { const e = $id('toast'); e.textContent = t
   await DB.open(); const s = await DB.get('kv', 'settings'); if (s) Object.assign(S, s, { ptr: { ...S.ptr, ...s.ptr } });
   if (!DB.ok) warnSave(); else if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const all = DB.ok ? await DB.all('lessons') : [], last = await DB.get('kv', 'last'), l = all.find(x => x.id === last) || all[0]; FL.init(); resize(); if (l) await openLesson(l); else await newLesson(); resize(); bars();
-  const sb = (t, f) => big(t, f, 'sm'); $id('selbar').append(sb(tr('نسخ', 'Duplicate'), dupSel), sb(tr('لون القلم', 'Pen color'), () => editSel({ color: curPen().color })), Object.assign(sb(tr('اللون الأصلي', 'Original color'), () => editSel({ color: null })), { id: 'orig', hidden: true }), Object.assign(sb(tr('سماكة القلم', 'Pen width'), () => editSel({ width: curPen().width })), { id: 'thick' }), sb(tr('حذف', 'Delete'), delSel));
+  const sb = (t, f) => big(t, f, 'sm'); $id('selbar').append(Object.assign(sb(tr('الأبعاد والماء', 'Setup'), () => solidMenu($id('set3'))), { id: 'set3', hidden: true }), Object.assign(sb(tr('مسار حركة', 'Motion path'), () => pathMenu($id('mvb'))), { id: 'mvb' }), sb(tr('نسخ', 'Duplicate'), dupSel), sb(tr('لون القلم', 'Pen color'), () => editSel({ color: curPen().color })), Object.assign(sb(tr('اللون الأصلي', 'Original color'), () => editSel({ color: null })), { id: 'orig', hidden: true }), Object.assign(sb(tr('سماكة القلم', 'Pen width'), () => editSel({ width: curPen().width })), { id: 'thick' }), sb(tr('حذف', 'Delete'), delSel));
   $id('show').onclick = () => document.body.classList.remove('bare'); $id('shade').onpointerdown = e => { e.preventDefault(); closePop(); }; addEventListener('resize', () => { resize(); if (FL.open) { FL.bar(); FL.layout(); } });
   const flush = () => { if (lesson) saveLesson(); clearTimeout(saveT); DB.put('kv', JSON.parse(JSON.stringify(S)), 'settings'); }; addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (D) { if (D.pencil && D.live) end({ type: 'hidden' }); else cancelDraw(); } flush(); } else redraw(); });
 })();
